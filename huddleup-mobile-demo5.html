@@ -1,0 +1,1579 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>HuddleUp - Smart Channel Matching</title>
+    <script crossorigin src="https://unpkg.com/react@18/umd/react.production.min.js"></script>
+    <script crossorigin src="https://unpkg.com/react-dom@18/umd/react-dom.production.min.js"></script>
+    <script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        body { margin: 0; padding: 0; font-family: system-ui, -apple-system, sans-serif; }
+        .line-clamp-3 { display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
+        @keyframes slideUp {
+            from {
+                transform: translateY(100%);
+                opacity: 0;
+            }
+            to {
+                transform: translateY(0);
+                opacity: 1;
+            }
+        }
+        .animate-slide-up {
+            animation: slideUp 0.3s ease-out;
+        }
+        /* Enhanced card shadows for light theme */
+        .card-shadow {
+            box-shadow: 0 1px 3px 0 rgb(0 0 0 / 0.1), 0 1px 2px -1px rgb(0 0 0 / 0.1);
+        }
+        .card-shadow:hover {
+            box-shadow: 0 10px 15px -3px rgb(0 0 0 / 0.1), 0 4px 6px -4px rgb(0 0 0 / 0.1);
+        }
+        /* Mobile optimizations */
+        @media (max-width: 768px) {
+            .mobile-text-lg { font-size: 1.5rem; }
+            .mobile-text-xl { font-size: 1.875rem; }
+            .mobile-px-2 { padding-left: 0.5rem; padding-right: 0.5rem; }
+        }
+    </style>
+</head>
+<body>
+    <div id="root"></div>
+    
+    <script type="text/babel">
+        const { useState, useMemo } = React;
+        
+        // Icon Components
+        const Search = (p) => <svg {...p} xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.35-4.35"/></svg>;
+        const MapPin = (p) => <svg {...p} xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M20 10c0 6-8 12-8 12s-8-6-8-12a8 8 0 0 1 16 0Z"/><circle cx="12" cy="10" r="3"/></svg>;
+        const Clock = (p) => <svg {...p} xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>;
+        const Tv = (p) => <svg {...p} xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><rect width="20" height="15" x="2" y="7" rx="2"/><polyline points="17 2 12 7 7 2"/></svg>;
+        const Calendar = (p) => <svg {...p} xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><rect width="18" height="18" x="3" y="4" rx="2"/><line x1="16" x2="16" y1="2" y2="6"/><line x1="8" x2="8" y1="2" y2="6"/><line x1="3" x2="21" y1="10" y2="10"/></svg>;
+        const Users = (p) => <svg {...p} xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>;
+        const ChevronLeft = (p) => <svg {...p} xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="m15 18-6-6 6-6"/></svg>;
+        const ChevronRight = (p) => <svg {...p} xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="m9 18 6-6-6-6"/></svg>;
+        const Phone = (p) => <svg {...p} xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72 12.84 12.84 0 0 0 .7 2.81 2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45 12.84 12.84 0 0 0 2.81.7A2 2 0 0 1 22 16.92z"/></svg>;
+        const ExternalLink = (p) => <svg {...p} xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/><polyline points="15 3 21 3 21 9"/><line x1="10" x2="21" y1="14" y2="3"/></svg>;
+        const X = (p) => <svg {...p} xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg>;
+        const UserCheck = (p) => <svg {...p} xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><polyline points="17 11 19 13 23 9"/></svg>;
+        const Heart = (p) => <svg {...p} xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M19 14c1.49-1.46 3-3.21 3-5.5A5.5 5.5 0 0 0 16.5 3c-1.76 0-3 .5-4.5 2-1.5-1.5-2.74-2-4.5-2A5.5 5.5 0 0 0 2 8.5c0 2.3 1.5 4.05 3 5.5l7 7Z"/></svg>;
+        const User = (p) => <svg {...p} xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M19 21v-2a4 4 0 0 0-4-4H9a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg>;
+        const MessageCircle = (p) => <svg {...p} xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M7.9 20A9 9 0 1 0 4 16.1L2 22Z"/></svg>;
+        const Plus = (p) => <svg {...p} xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M5 12h14"/><path d="M12 5v14"/></svg>;
+        const Send = (p) => <svg {...p} xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="m22 2-7 20-4-9-9-4Z"/><path d="M22 2 11 13"/></svg>;
+        const Filter = (p) => <svg {...p} xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><polygon points="22 3 2 3 10 12.46 10 19 14 21 14 12.46 22 3"/></svg>;
+        const ChevronDown = (p) => <svg {...p} xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="m6 9 6 6 6-6"/></svg>;
+        const Settings = (p) => <svg {...p} xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z"/><circle cx="12" cy="12" r="3"/></svg>;
+        const Check = (p) => <svg {...p} xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><polyline points="20 6 9 17 4 12"/></svg>;
+        const DollarSign = (p) => <svg {...p} xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><line x1="12" x2="12" y1="2" y2="22"/><path d="M17 5H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6"/></svg>;
+
+        const SportsVenueFinder = () => {
+          // State Management
+          const [searchQuery, setSearchQuery] = useState('');
+          const [selectedSport, setSelectedSport] = useState('all');
+          const [locationSearch, setLocationSearch] = useState('');
+          const [searchMode, setSearchMode] = useState('events');
+          const [selectedEvent, setSelectedEvent] = useState(null);
+          const [activeSection, setActiveSection] = useState('sports');
+          const [registeredEvents, setRegisteredEvents] = useState(new Set());
+          const [selectedAgeRestriction, setSelectedAgeRestriction] = useState('all');
+          const [maxDistance, setMaxDistance] = useState(10);
+          const [selectedPriceRanges, setSelectedPriceRanges] = useState(new Set(['$', '$$', '$$$']));
+          const [showFilters, setShowFilters] = useState(false);
+          const [isLoggedIn, setIsLoggedIn] = useState(false);
+          const [accountType, setAccountType] = useState('user');
+          const [showUserMenu, setShowUserMenu] = useState(false);
+          const [showAccountModal, setShowAccountModal] = useState(false);
+          const [showLoginSelection, setShowLoginSelection] = useState(false);
+          const [favoriteVenues, setFavoriteVenues] = useState(new Set());
+          const [showFavoritesModal, setShowFavoritesModal] = useState(false);
+          const [showChannelManagement, setShowChannelManagement] = useState(false);
+          const [showSupportModal, setShowSupportModal] = useState(false);
+          const [showCreateEventModal, setShowCreateEventModal] = useState(false);
+          const [selectedCategory, setSelectedCategory] = useState('all');
+          const [userCreatedSpecials, setUserCreatedSpecials] = useState([]);
+          const [userCreatedCommunity, setUserCreatedCommunity] = useState([]);
+          const [showCreateSpecialModal, setShowCreateSpecialModal] = useState(false);
+          const [toastMessage, setToastMessage] = useState('');
+          const [showToast, setShowToast] = useState(false);
+          const [channelUpdateKey, setChannelUpdateKey] = useState(0);
+          const [hasActiveFilters, setHasActiveFilters] = useState(false);
+          
+          const showToastNotification = (message) => {
+            setToastMessage(message);
+            setShowToast(true);
+            setTimeout(() => setShowToast(false), 3000);
+          };
+          
+          // Count active filters
+          const getActiveFilterCount = () => {
+            let count = 0;
+            if (selectedSport !== 'all') count++;
+            if (selectedAgeRestriction !== 'all') count++;
+            if (selectedCategory !== 'all') count++;
+            if (maxDistance !== 10) count++;
+            if (selectedPriceRanges.size !== 3) count++;
+            return count;
+          };
+          
+          // Reset all filters to defaults
+          const resetAllFilters = () => {
+            setSelectedSport('all');
+            setSelectedAgeRestriction('all');
+            setSelectedCategory('all');
+            setMaxDistance(10);
+            setSelectedPriceRanges(new Set(['$', '$$', '$$$']));
+            setSearchQuery('');
+            setLocationSearch('');
+          };
+          
+          const togglePriceRange = (price) => {
+            setSelectedPriceRanges(prev => {
+              const newSet = new Set(prev);
+              if (newSet.has(price)) {
+                newSet.delete(price);
+              } else {
+                newSet.add(price);
+              }
+              return newSet;
+            });
+          };
+          
+          const [userInfo, setUserInfo] = useState({
+            name: 'Enwei Chau',
+            phone: '(206) 555-1234',
+            email: 'enwei.chau@email.com'
+          });
+          
+          const [newEvent, setNewEvent] = useState({
+            title: '',
+            category: 'Sports',
+            sport: 'Football',
+            date: '',
+            time: '',
+            address: '',
+            description: '',
+            capacity: '',
+            ageRestriction: 'All Ages'
+          });
+          
+          const [newSpecial, setNewSpecial] = useState({
+            title: '',
+            sport: 'Football',
+            description: '',
+            date: '',
+            time: '',
+            capacity: '',
+            ageRestriction: '21+'
+          });
+          
+          const [restaurantInfo, setRestaurantInfo] = useState({
+            name: 'The Scoreboard Bar',
+            phone: '(206) 555-0101',
+            email: 'contact@scoreboardbar.com',
+            address: '123 First Ave, Seattle',
+            website: 'https://scoreboardbar.com',
+            availableChannels: ['FOX', 'ESPN', 'ESPN2', 'NBC', 'CBS', 'ABC', 'NFL Network', 'TNT'],
+            availableStreaming: ['Amazon Prime', 'Paramount+', 'Peacock', 'USA Network']
+          });
+
+          // Available Channels and Streaming Services
+          const allChannels = ['FOX', 'ESPN', 'ESPN2', 'NBC', 'CBS', 'ABC', 'NFL Network', 'NBA TV', 'MLB Network', 'NHL Network', 'FS1', 'FS2', 'TNT', 'TBS'];
+          const allStreaming = ['Amazon Prime', 'Netflix', 'Hulu', 'HBO Max', 'Paramount+', 'Apple TV+', 'Peacock', 'ESPN+', 'DAZN', 'Twitch', 'YouTube', 'USA Network'];
+
+          // Games Data with Broadcast Information
+          const allGames = [
+            // NFL Football
+            { id: 1, sport: 'Football', event: 'Seahawks vs 49ers', league: 'NFL', time: '5:00 PM', date: 'Sat 10/26', broadcastOn: 'FOX', image: 'https://images.unsplash.com/photo-1508098682722-e99c43a406b2?w=800&h=500&fit=crop' },
+            { id: 2, sport: 'Football', event: 'Cowboys vs Eagles', league: 'NFL', time: '1:00 PM', date: 'Sun 10/27', broadcastOn: 'CBS', image: 'https://images.unsplash.com/photo-1508098682722-e99c43a406b2?w=800&h=500&fit=crop' },
+            { id: 3, sport: 'Football', event: 'Chiefs vs Raiders', league: 'NFL', time: '8:20 PM', date: 'Mon 10/28', broadcastOn: 'ESPN', image: 'https://images.unsplash.com/photo-1508098682722-e99c43a406b2?w=800&h=500&fit=crop' },
+            { id: 4, sport: 'Football', event: 'Thursday Night Football', league: 'NFL', time: '8:15 PM', date: 'Thu 10/31', broadcastOn: 'Amazon Prime', badge: 'STREAMING', image: 'https://images.unsplash.com/photo-1508098682722-e99c43a406b2?w=800&h=500&fit=crop' },
+            
+            // NBA Basketball
+            { id: 5, sport: 'Basketball', event: 'Lakers vs Warriors', league: 'NBA', time: '7:30 PM', date: 'Tue 10/29', broadcastOn: 'ESPN', image: 'https://images.unsplash.com/photo-1546519638-68e109498ffc?w=800&h=500&fit=crop' },
+            { id: 6, sport: 'Basketball', event: 'Celtics vs Heat', league: 'NBA', time: '7:00 PM', date: 'Wed 10/30', broadcastOn: 'TNT', image: 'https://images.unsplash.com/photo-1546519638-68e109498ffc?w=800&h=500&fit=crop' },
+            { id: 7, sport: 'Basketball', event: 'Bucks vs Nets', league: 'NBA', time: '8:00 PM', date: 'Thu 10/31', broadcastOn: 'NBA TV', image: 'https://images.unsplash.com/photo-1546519638-68e109498ffc?w=800&h=500&fit=crop' },
+            
+            // WNBA
+            { id: 24, sport: 'WNBA', event: 'Storm vs Lynx', league: 'WNBA', time: '7:00 PM', date: 'Fri 11/1', broadcastOn: 'ESPN', image: 'https://images.unsplash.com/photo-1546519638-68e109498ffc?w=800&h=500&fit=crop' },
+            { id: 25, sport: 'WNBA', event: 'Aces vs Liberty', league: 'WNBA', time: '6:30 PM', date: 'Sat 11/2', broadcastOn: 'ABC', image: 'https://images.unsplash.com/photo-1546519638-68e109498ffc?w=800&h=500&fit=crop' },
+            { id: 26, sport: 'WNBA', event: 'Sun vs Sky', league: 'WNBA', time: '8:00 PM', date: 'Sun 11/3', broadcastOn: 'ESPN2', image: 'https://images.unsplash.com/photo-1546519638-68e109498ffc?w=800&h=500&fit=crop' },
+            
+            // MLB Baseball
+            { id: 8, sport: 'Baseball', event: 'Yankees vs Red Sox', league: 'MLB', time: '4:00 PM', date: 'Fri 11/1', broadcastOn: 'FOX', image: 'https://images.unsplash.com/photo-1566577739112-5180d4bf9390?w=800&h=500&fit=crop' },
+            { id: 9, sport: 'Baseball', event: 'Dodgers vs Giants', league: 'MLB', time: '7:00 PM', date: 'Sat 11/2', broadcastOn: 'MLB Network', image: 'https://images.unsplash.com/photo-1566577739112-5180d4bf9390?w=800&h=500&fit=crop' },
+            
+            // NHL Hockey
+            { id: 10, sport: 'Hockey', event: 'Kraken vs Canucks', league: 'NHL', time: '7:00 PM', date: 'Sun 11/3', broadcastOn: 'ESPN', image: 'https://images.unsplash.com/photo-1515703407324-5f753afd8be8?w=800&h=500&fit=crop' },
+            { id: 11, sport: 'Hockey', event: 'Bruins vs Maple Leafs', league: 'NHL', time: '6:30 PM', date: 'Mon 11/4', broadcastOn: 'NHL Network', image: 'https://images.unsplash.com/photo-1515703407324-5f753afd8be8?w=800&h=500&fit=crop' },
+            { id: 27, sport: 'Hockey', event: 'Rangers vs Islanders', league: 'NHL', time: '7:30 PM', date: 'Tue 11/5', broadcastOn: 'TNT', image: 'https://images.unsplash.com/photo-1515703407324-5f753afd8be8?w=800&h=500&fit=crop' },
+            { id: 28, sport: 'Hockey', event: 'Avalanche vs Golden Knights', league: 'NHL', time: '9:00 PM', date: 'Wed 11/6', broadcastOn: 'ESPN', image: 'https://images.unsplash.com/photo-1515703407324-5f753afd8be8?w=800&h=500&fit=crop' },
+            
+            // Soccer - MLS, Premier League, La Liga, Champions League
+            { id: 12, sport: 'Soccer', event: 'Sounders vs Timbers', league: 'MLS', time: '6:00 PM', date: 'Tue 11/5', broadcastOn: 'ESPN', image: 'https://images.unsplash.com/photo-1574629810360-7efbbe195018?w=800&h=500&fit=crop' },
+            { id: 13, sport: 'Soccer', event: 'Arsenal vs Chelsea', league: 'Premier League', time: '12:30 PM', date: 'Sat 11/9', broadcastOn: 'Peacock', badge: 'STREAMING', image: 'https://images.unsplash.com/photo-1574629810360-7efbbe195018?w=800&h=500&fit=crop' },
+            { id: 16, sport: 'Soccer', event: 'Liverpool vs Manchester United', league: 'Premier League', time: '11:30 AM', date: 'Sun 11/10', broadcastOn: 'USA Network', image: 'https://images.unsplash.com/photo-1574629810360-7efbbe195018?w=800&h=500&fit=crop' },
+            { id: 17, sport: 'Soccer', event: 'Real Madrid vs Barcelona', league: 'La Liga', time: '3:00 PM', date: 'Sun 11/10', broadcastOn: 'ESPN', badge: 'EL CLASICO', image: 'https://images.unsplash.com/photo-1574629810360-7efbbe195018?w=800&h=500&fit=crop' },
+            { id: 18, sport: 'Soccer', event: 'Bayern vs PSG', league: 'Champions League', time: '3:00 PM', date: 'Wed 11/13', broadcastOn: 'Paramount+', badge: 'STREAMING', image: 'https://images.unsplash.com/photo-1574629810360-7efbbe195018?w=800&h=500&fit=crop' },
+            { id: 19, sport: 'Soccer', event: 'LAFC vs Seattle', league: 'MLS', time: '7:30 PM', date: 'Sat 11/16', broadcastOn: 'FOX', image: 'https://images.unsplash.com/photo-1574629810360-7efbbe195018?w=800&h=500&fit=crop' },
+            
+            // UFC/MMA
+            { id: 14, sport: 'UFC/MMA', event: 'UFC 308: Topuria vs Holloway', league: 'UFC', time: '10:00 PM', date: 'Sat 11/9', broadcastOn: 'ESPN+', badge: 'PPV', image: 'https://images.unsplash.com/photo-1555597673-b21d5c935865?w=800&h=500&fit=crop' },
+            { id: 20, sport: 'UFC/MMA', event: 'UFC Fight Night', league: 'UFC', time: '7:00 PM', date: 'Sat 11/16', broadcastOn: 'ESPN', image: 'https://images.unsplash.com/photo-1555597673-b21d5c935865?w=800&h=500&fit=crop' },
+            { id: 21, sport: 'UFC/MMA', event: 'Bellator 310', league: 'Bellator', time: '9:00 PM', date: 'Fri 11/15', broadcastOn: 'Paramount+', badge: 'STREAMING', image: 'https://images.unsplash.com/photo-1555597673-b21d5c935865?w=800&h=500&fit=crop' },
+            
+            // Boxing
+            { id: 15, sport: 'Boxing', event: 'Heavyweight Championship', league: 'WBC', time: '9:00 PM', date: 'Sat 11/16', broadcastOn: 'DAZN', badge: 'PPV', image: 'https://images.unsplash.com/photo-1549719386-74dfcbf7dbed?w=800&h=500&fit=crop' },
+            
+            // Esports
+            { id: 22, sport: 'Esports', event: 'League of Legends World Finals', league: 'Riot Games', time: '4:00 AM', date: 'Sun 11/10', broadcastOn: 'Twitch', badge: 'LIVE', image: 'https://images.unsplash.com/photo-1542751371-adc38448a05e?w=800&h=500&fit=crop' },
+            { id: 23, sport: 'Esports', event: 'CS:GO Major - Grand Finals', league: 'Valve', time: '12:00 PM', date: 'Sun 11/17', broadcastOn: 'Twitch', badge: 'LIVE', image: 'https://images.unsplash.com/photo-1542751371-adc38448a05e?w=800&h=500&fit=crop' },
+            { id: 29, sport: 'Esports', event: 'Valorant Champions', league: 'Riot Games', time: '3:00 PM', date: 'Sat 11/23', broadcastOn: 'YouTube', badge: 'LIVE', image: 'https://images.unsplash.com/photo-1542751371-adc38448a05e?w=800&h=500&fit=crop' },
+            { id: 30, sport: 'Esports', event: 'Dota 2 International', league: 'Valve', time: '11:00 AM', date: 'Sun 11/24', broadcastOn: 'Twitch', badge: 'LIVE', image: 'https://images.unsplash.com/photo-1542751371-adc38448a05e?w=800&h=500&fit=crop' },
+            
+            // Pickleball
+            { id: 31, sport: 'Pickleball', event: 'PPA Tour Championship', league: 'PPA', time: '2:00 PM', date: 'Sat 11/9', broadcastOn: 'ESPN2', image: 'https://images.unsplash.com/photo-1554068865-24cecd4e34b8?w=800&h=500&fit=crop' },
+            { id: 32, sport: 'Pickleball', event: 'MLP Finals', league: 'MLP', time: '1:00 PM', date: 'Sun 11/10', broadcastOn: 'CBS', image: 'https://images.unsplash.com/photo-1554068865-24cecd4e34b8?w=800&h=500&fit=crop' }
+          ];
+
+          // Venue Base Data (without games - games are calculated based on channels)
+          // This is now dynamic and updates when restaurant changes their channels
+          const venueDatabase = useMemo(() => {
+            const baseVenues = [
+              { name: "The Scoreboard Bar", address: "123 First Ave, Seattle", capacity: "50+ TVs", distance: 0.5, phone: "(206) 555-0101", website: "https://scoreboardbar.com", ageRestriction: "21+", priceRange: "$$", availableChannels: ['FOX', 'ESPN', 'ESPN2', 'NBC', 'CBS', 'ABC', 'NFL Network', 'TNT'], availableStreaming: ['Amazon Prime', 'Paramount+', 'Peacock'] },
+              { name: "Sports Haven", address: "456 Second Ave, Seattle", capacity: "35+ TVs", distance: 0.3, phone: "(206) 555-0102", website: "https://sportshaven.com", ageRestriction: "21+", priceRange: "$$", availableChannels: ['FOX', 'ESPN', 'NBC', 'CBS', 'FS1'], availableStreaming: ['Amazon Prime', 'ESPN+', 'USA Network'] },
+              { name: "Hoops & Hops", address: "321 Broadway, Seattle", capacity: "25+ TVs", distance: 0.4, phone: "(206) 555-0104", website: "https://hoopsandhops.com", ageRestriction: "21+", priceRange: "$$", availableChannels: ['ESPN', 'ESPN2', 'TNT', 'NBA TV'], availableStreaming: [] },
+              { name: "Family Sports Grill", address: "789 Madison St, Seattle", capacity: "40+ TVs", distance: 1.2, phone: "(206) 555-0103", website: "https://familysportsgrill.com", ageRestriction: "All Ages", priceRange: "$", availableChannels: ['FOX', 'ESPN', 'ESPN2', 'NBC', 'CBS', 'ABC'], availableStreaming: ['Amazon Prime', 'Netflix', 'Hulu', 'Peacock'] },
+              { name: "Ice House Bar", address: "258 Stewart St, Seattle", capacity: "40+ TVs", distance: 0.4, phone: "(206) 555-0108", website: "https://icehousebar.com", ageRestriction: "21+", priceRange: "$$", availableChannels: ['ESPN', 'NHL Network', 'NBC', 'TNT'], availableStreaming: ['ESPN+'] },
+              { name: "The Pitch Soccer Bar", address: "741 Westlake Ave, Seattle", capacity: "30+ TVs", distance: 0.7, phone: "(206) 555-0110", website: "https://thepitchsportsbar.com", ageRestriction: "All Ages", priceRange: "$$", availableChannels: ['ESPN', 'FOX', 'NBC'], availableStreaming: ['Peacock', 'Paramount+', 'USA Network'] },
+              { name: "Diamond Bar & Grill", address: "987 Seneca St, Seattle", capacity: "35+ TVs", distance: 0.6, phone: "(206) 555-0106", website: "https://diamondbarandgrill.com", ageRestriction: "All Ages", priceRange: "$", availableChannels: ['FOX', 'ESPN', 'MLB Network'], availableStreaming: [] },
+              { name: "Fight Night Lounge", address: "888 Virginia St, Seattle", capacity: "35+ TVs", distance: 1.3, phone: "(206) 555-0114", website: "https://fightnightlounge.com", ageRestriction: "21+", priceRange: "$$", availableChannels: ['ESPN', 'FS1'], availableStreaming: ['ESPN+', 'DAZN', 'Paramount+'] },
+              { name: "GameOn Esports Bar", address: "444 Pike St, Seattle", capacity: "20+ Screens", distance: 0.6, phone: "(206) 555-0150", website: "https://gameonesports.com", ageRestriction: "All Ages", priceRange: "$", availableChannels: ['ESPN', 'ESPN2'], availableStreaming: ['Twitch', 'YouTube'] },
+              { name: "Premium Sports Club", address: "555 Pine St, Seattle", capacity: "60+ TVs", distance: 0.8, phone: "(206) 555-0199", website: "https://premiumsports.com", ageRestriction: "21+", priceRange: "$$$", availableChannels: ['FOX', 'ESPN', 'ESPN2', 'NBC', 'CBS', 'ABC', 'NFL Network', 'TNT', 'NBA TV', 'MLB Network', 'NHL Network'], availableStreaming: ['Amazon Prime', 'ESPN+', 'Peacock', 'Paramount+', 'USA Network', 'Twitch'] }
+            ];
+            
+            // If logged in as restaurant, update their venue with current channel settings
+            if (isLoggedIn && accountType === 'restaurant') {
+              return baseVenues.map(venue => {
+                if (venue.name === restaurantInfo.name) {
+                  return {
+                    ...venue,
+                    availableChannels: restaurantInfo.availableChannels,
+                    availableStreaming: restaurantInfo.availableStreaming
+                  };
+                }
+                return venue;
+              });
+            }
+            
+            return baseVenues;
+          }, [isLoggedIn, accountType, restaurantInfo.availableChannels, restaurantInfo.availableStreaming, restaurantInfo.name, channelUpdateKey]);
+
+          // Venue Specials & Promotions
+          const venueSpecials = [
+            { id: 'sp1', title: 'Monday Night Football Wings & Beer', venue: 'The Scoreboard Bar', address: '123 First Ave, Seattle', sport: 'Football', description: 'Join us every Monday for 50¢ wings and $5 pitchers during all NFL games! Reserve your spot for the biggest games of the season.', date: 'Every Monday', time: '5:00 PM - 11:00 PM', phone: '(206) 555-0101', website: 'https://scoreboardbar.com', image: 'https://images.unsplash.com/photo-1508098682722-e99c43a406b2?w=800&h=500&fit=crop', capacity: '100 spots', registered: 42, ageRestriction: '21+' },
+            { id: 'sp2', title: 'March Madness Viewing Party', venue: 'Hoops & Hops', address: '321 Broadway, Seattle', sport: 'Basketball', description: 'All tournament games on 25+ screens! $3 drafts, free appetizers during halftime, and bracket prizes. Sign up to reserve your table.', date: 'Mar 15 - Apr 8', time: '12:00 PM - Close', phone: '(206) 555-0104', website: 'https://hoopsandhops.com', image: 'https://images.unsplash.com/photo-1546519638-68e109498ffc?w=800&h=500&fit=crop', capacity: '150 spots', registered: 89, ageRestriction: '21+' },
+            { id: 'sp3', title: 'UFC Fight Night Specials', venue: 'Fight Night Lounge', address: '888 Virginia St, Seattle', sport: 'UFC/MMA', description: 'Every UFC event with NO COVER! $4 well drinks, $6 burgers, and fight prediction contests with prizes. Early registration recommended.', date: 'Sat 11/9', time: '7:00 PM - 1:00 AM', phone: '(206) 555-0114', website: 'https://fightnightlounge.com', image: 'https://images.unsplash.com/photo-1555597673-b21d5c935865?w=800&h=500&fit=crop', capacity: '80 spots', registered: 67, ageRestriction: '21+' },
+            { id: 'sp4', title: 'Sunday Funday Football Brunch', venue: 'Family Sports Grill', address: '789 Madison St, Seattle', sport: 'Football', description: 'Bottomless mimosas, breakfast buffet, and all NFL games! Family-friendly atmosphere with kids menu. Reserve for your group today.', date: 'Every Sunday', time: '10:00 AM - 3:00 PM', phone: '(206) 555-0103', website: 'https://familysportsgrill.com', image: 'https://images.unsplash.com/photo-1508098682722-e99c43a406b2?w=800&h=500&fit=crop', capacity: '120 spots', registered: 95, ageRestriction: 'All Ages' },
+            { id: 'sp5', title: 'Premier League Early Kickoff Breakfast', venue: 'The Pitch Soccer Bar', address: '741 Westlake Ave, Seattle', sport: 'Soccer', description: 'Every Saturday & Sunday morning! Full English breakfast, coffee bar, and all Premier League matches. Liverpool, Arsenal, Man United fans welcome!', date: 'Every Weekend', time: '6:00 AM - 2:00 PM', phone: '(206) 555-0110', website: 'https://thepitchsportsbar.com', image: 'https://images.unsplash.com/photo-1574629810360-7efbbe195018?w=800&h=500&fit=crop', capacity: '60 spots', registered: 48, ageRestriction: 'All Ages' },
+            { id: 'sp6', title: 'El Clásico Watch Party', venue: 'The Pitch Soccer Bar', address: '741 Westlake Ave, Seattle', sport: 'Soccer', description: 'Real Madrid vs Barcelona! Tapas specials, sangria pitchers, and the biggest rivalry in soccer on the big screen. ¡Vamos!', date: 'Sun 11/10', time: '2:00 PM - 6:00 PM', phone: '(206) 555-0110', website: 'https://thepitchsportsbar.com', image: 'https://images.unsplash.com/photo-1574629810360-7efbbe195018?w=800&h=500&fit=crop', capacity: '100 spots', registered: 87, ageRestriction: 'All Ages' },
+            { id: 'sp7', title: 'League of Legends Worlds Finals', venue: 'GameOn Esports Bar', address: '444 Pike St, Seattle', sport: 'Esports', description: 'Watch the LoL World Championship on our massive screens! Energy drinks, gaming snacks, and giveaways. Cosplay encouraged!', date: 'Sun 11/10', time: '3:00 AM - 9:00 AM', phone: '(206) 555-0150', website: 'https://gameonesports.com', image: 'https://images.unsplash.com/photo-1542751371-adc38448a05e?w=800&h=500&fit=crop', capacity: '75 spots', registered: 62, ageRestriction: 'All Ages' },
+            { id: 'sp8', title: 'WNBA Storm Game Day', venue: 'Hoops & Hops', address: '321 Broadway, Seattle', sport: 'WNBA', description: 'Support our Seattle Storm! Special Storm cocktails, $2 off appetizers, and post-game discussions. Go Storm!', date: 'Fri 11/1', time: '6:00 PM - 10:00 PM', phone: '(206) 555-0104', website: 'https://hoopsandhops.com', image: 'https://images.unsplash.com/photo-1546519638-68e109498ffc?w=800&h=500&fit=crop', capacity: '50 spots', registered: 34, ageRestriction: '21+' }
+          ];
+
+          // Community Watch Parties
+          const communityEvents = [
+            { id: 'cm1', title: 'Capitol Hill Seahawks Fanclub Meetup', organizer: 'Sarah Martinez', address: '1234 E Pine St, Seattle (Private Home)', sport: 'Football', category: 'Sports', description: 'Join our weekly Seahawks watch party! BYO snacks and drinks. Big screen TV, friendly crowd, and parking available. All fans welcome!', date: 'Sun 11/3', time: '1:00 PM - 5:00 PM', contact: 'sarahm@email.com', image: 'https://images.unsplash.com/photo-1508098682722-e99c43a406b2?w=800&h=500&fit=crop', capacity: '20 spots', registered: 14, ageRestriction: 'All Ages' },
+            { id: 'cm2', title: 'University District Lakers Watch Party', organizer: 'Marcus Johnson', address: 'UW Student Center - Room 301', sport: 'Basketball', category: 'Sports', description: 'Students and alumni welcome! Free pizza for first 30 attendees. Projector setup, comfortable seating, and halftime activities.', date: 'Tue 10/29', time: '7:00 PM - 10:00 PM', contact: 'marcus.j@uw.edu', image: 'https://images.unsplash.com/photo-1546519638-68e109498ffc?w=800&h=500&fit=crop', capacity: '50 spots', registered: 28, ageRestriction: 'All Ages' },
+            { id: 'cm3', title: 'Fremont UFC Fight Club', organizer: 'David Chen', address: '345 N 36th St, Seattle (Community Center)', sport: 'UFC/MMA', category: 'Sports', description: 'Monthly UFC viewing party with fight analysis and discussion. Potluck style - bring a dish! Great community of fight fans.', date: 'Sat 11/9', time: '6:00 PM - 12:00 AM', contact: 'fremont.fightclub@gmail.com', image: 'https://images.unsplash.com/photo-1555597673-b21d5c935865?w=800&h=500&fit=crop', capacity: '30 spots', registered: 22, ageRestriction: '18+' },
+            { id: 'cm4', title: 'Liverpool FC Seattle Supporters', organizer: 'Emma Thompson', address: 'Ballard Community Center', sport: 'Soccer', category: 'Sports', description: 'Reds fans unite! Early morning kickoffs for all Liverpool matches. Tea, coffee, and full English breakfast. You\'ll Never Walk Alone! Â´', date: 'Every Weekend', time: '4:30 AM - 8:00 AM', contact: 'lfcseattle@gmail.com', image: 'https://images.unsplash.com/photo-1574629810360-7efbbe195018?w=800&h=500&fit=crop', capacity: '40 spots', registered: 35, ageRestriction: 'All Ages' },
+            { id: 'cm5', title: 'Seattle Storm Watch Party - Away Fans', organizer: 'Jessica Williams', address: 'Capitol Hill Rec Center', sport: 'WNBA', category: 'Sports', description: 'Storm fans watching our team on the road! Support our girls even when we can\'t be at Climate Pledge. Storm swag encouraged! ', date: 'Fri 11/1', time: '6:30 PM - 9:30 PM', contact: 'stormfansseattle@gmail.com', image: 'https://images.unsplash.com/photo-1546519638-68e109498ffc?w=800&h=500&fit=crop', capacity: '35 spots', registered: 28, ageRestriction: 'All Ages' },
+            { id: 'cm6', title: 'Boston Bruins Transplants Watch Party', organizer: 'Mike Sullivan', address: 'Green Lake Community Center', sport: 'Hockey', category: 'Sports', description: 'Bruins fans living in Seattle! Watch the B\'s together. Dunkin coffee and Boston accents mandatory. Missing home? Join us! »', date: 'Mon 11/4', time: '6:00 PM - 9:00 PM', contact: 'bruinsinseattle@gmail.com', image: 'https://images.unsplash.com/photo-1515703407324-5f753afd8be8?w=800&h=500&fit=crop', capacity: '25 spots', registered: 19, ageRestriction: 'All Ages' },
+            { id: 'cm7', title: 'CS:GO Major Grand Finals', organizer: 'Alex Kim', address: 'University District Gaming Lounge', sport: 'Esports', category: 'Sports', description: 'Watch the CS:GO Major finals with fellow gamers! Commentary, snacks, and post-match analysis. Rank doesn\'t matter - fans welcome! ', date: 'Sun 11/17', time: '11:00 AM - 4:00 PM', contact: 'seattlecsgo@gmail.com', image: 'https://images.unsplash.com/photo-1542751371-adc38448a05e?w=800&h=500&fit=crop', capacity: '30 spots', registered: 24, ageRestriction: '13+' },
+            { id: 'cm8', title: 'Manchester United Seattle Reds', organizer: 'James Rodriguez', address: 'Fremont Brewing Taproom', sport: 'Soccer', category: 'Sports', description: 'Man United supporters club! All matches shown. Glory Glory Man United! Great for UK expats and fans missing Old Trafford. Â´', date: 'Every Weekend', time: '4:00 AM - 7:00 AM', contact: 'mufc.seattle@gmail.com', image: 'https://images.unsplash.com/photo-1574629810360-7efbbe195018?w=800&h=500&fit=crop', capacity: '50 spots', registered: 42, ageRestriction: '21+' },
+            { id: 'cm9', title: 'Succession Season Finale Watch Party', organizer: 'Mike Chen', address: 'Capitol Hill Community Center', sport: 'Succession', category: 'TV Shows', description: 'Join us for the epic finale! Snacks and drinks provided. Come dressed as your favorite character for prizes!', date: 'Sun 11/10', time: '8:00 PM - 11:00 PM', contact: 'mike@email.com', image: 'https://images.unsplash.com/photo-1522869635100-9f4c5e86aa37?w=800&h=500&fit=crop', capacity: '30 spots', registered: 22, ageRestriction: '18+' }
+          ];
+
+          const sports = ['all', 'Football', 'Basketball', 'Soccer', 'Hockey', 'Baseball', 'WNBA', 'UFC/MMA', 'Esports', 'Pickleball', 'Boxing'];
+
+          // SMART MATCHING: Calculate which venues can show each game
+          const gamesWithMatchedVenues = useMemo(() => {
+            return allGames.map(game => {
+              const matchedVenues = venueDatabase.filter(venue => {
+                const hasChannel = venue.availableChannels.includes(game.broadcastOn);
+                const hasStreaming = venue.availableStreaming.includes(game.broadcastOn);
+                return hasChannel || hasStreaming;
+              });
+              
+              return {
+                ...game,
+                venues: matchedVenues,
+                venueCount: matchedVenues.length
+              };
+            });
+          }, [venueDatabase, channelUpdateKey]);
+
+          // Handler Functions
+          const toggleFavorite = (venueName) => {
+            setFavoriteVenues(prev => {
+              const newSet = new Set(prev);
+              newSet.has(venueName) ? newSet.delete(venueName) : newSet.add(venueName);
+              return newSet;
+            });
+          };
+
+          const handleLogin = (type) => {
+            setAccountType(type);
+            setIsLoggedIn(true);
+            setShowLoginSelection(false);
+          };
+
+          const handleLogout = () => {
+            setIsLoggedIn(false);
+            setShowUserMenu(false);
+          };
+
+          const handleRegister = (eventId) => {
+            setRegisteredEvents(prev => {
+              const newSet = new Set(prev);
+              newSet.has(eventId) ? newSet.delete(eventId) : newSet.add(eventId);
+              return newSet;
+            });
+          };
+
+          const toggleChannel = (channel) => {
+            setRestaurantInfo(prev => ({
+              ...prev,
+              availableChannels: prev.availableChannels.includes(channel)
+                ? prev.availableChannels.filter(c => c !== channel)
+                : [...prev.availableChannels, channel]
+            }));
+          };
+
+          const toggleStreaming = (service) => {
+            setRestaurantInfo(prev => ({
+              ...prev,
+              availableStreaming: prev.availableStreaming.includes(service)
+                ? prev.availableStreaming.filter(s => s !== service)
+                : [...prev.availableStreaming, service]
+            }));
+          };
+
+          const handleNewEventChange = (field, value) => {
+            setNewEvent(prev => ({ ...prev, [field]: value }));
+          };
+
+          const handleCreateEvent = () => {
+            const sportImageMap = {
+              'Football': 'https://images.unsplash.com/photo-1508098682722-e99c43a406b2?w=800&h=500&fit=crop',
+              'Basketball': 'https://images.unsplash.com/photo-1546519638-68e109498ffc?w=800&h=500&fit=crop',
+              'Soccer': 'https://images.unsplash.com/photo-1574629810360-7efbbe195018?w=800&h=500&fit=crop',
+              'Hockey': 'https://images.unsplash.com/photo-1515703407324-5f753afd8be8?w=800&h=500&fit=crop',
+              'Baseball': 'https://images.unsplash.com/photo-1566577739112-5180d4bf9390?w=800&h=500&fit=crop',
+              'WNBA': 'https://images.unsplash.com/photo-1546519638-68e109498ffc?w=800&h=500&fit=crop',
+              'UFC/MMA': 'https://images.unsplash.com/photo-1555597673-b21d5c935865?w=800&h=500&fit=crop',
+              'Esports': 'https://images.unsplash.com/photo-1542751371-adc38448a05e?w=800&h=500&fit=crop',
+              'Pickleball': 'https://images.unsplash.com/photo-1554068865-24cecd4e34b8?w=800&h=500&fit=crop',
+              'Boxing': 'https://images.unsplash.com/photo-1549719386-74dfcbf7dbed?w=800&h=500&fit=crop'
+            };
+            
+            let eventImage;
+            if (newEvent.category === 'Sports') {
+              eventImage = sportImageMap[newEvent.sport] || 'https://images.unsplash.com/photo-1508098682722-e99c43a406b2?w=800&h=500&fit=crop';
+            } else if (newEvent.category === 'TV Shows') {
+              eventImage = 'https://images.unsplash.com/photo-1522869635100-9f4c5e86aa37?w=800&h=500&fit=crop';
+            } else {
+              eventImage = 'https://images.unsplash.com/photo-1536440136628-849c177e76a1?w=800&h=500&fit=crop';
+            }
+            
+            const newCommunityEvent = {
+              id: `cm-user-${Date.now()}`,
+              title: newEvent.title,
+              organizer: userInfo.name,
+              address: newEvent.address,
+              sport: newEvent.sport,
+              category: newEvent.category,
+              description: newEvent.description,
+              date: newEvent.date,
+              time: newEvent.time,
+              contact: userInfo.email,
+              image: eventImage,
+              capacity: newEvent.capacity,
+              registered: 0,
+              ageRestriction: newEvent.ageRestriction
+            };
+            
+            setUserCreatedCommunity(prev => [...prev, newCommunityEvent]);
+            setShowCreateEventModal(false);
+            setActiveSection('community');
+            showToastNotification(' Watch party created successfully!');
+            setNewEvent({ title: '', category: 'Sports', sport: 'Football', date: '', time: '', address: '', description: '', capacity: '', ageRestriction: 'All Ages' });
+          };
+
+          const handleNewSpecialChange = (field, value) => {
+            setNewSpecial(prev => ({ ...prev, [field]: value }));
+          };
+
+          const handleCreateSpecial = () => {
+            const sportImageMap = {
+              'Football': 'https://images.unsplash.com/photo-1508098682722-e99c43a406b2?w=800&h=500&fit=crop',
+              'Basketball': 'https://images.unsplash.com/photo-1546519638-68e109498ffc?w=800&h=500&fit=crop',
+              'Soccer': 'https://images.unsplash.com/photo-1574629810360-7efbbe195018?w=800&h=500&fit=crop',
+              'Hockey': 'https://images.unsplash.com/photo-1515703407324-5f753afd8be8?w=800&h=500&fit=crop',
+              'Baseball': 'https://images.unsplash.com/photo-1566577739112-5180d4bf9390?w=800&h=500&fit=crop',
+              'WNBA': 'https://images.unsplash.com/photo-1546519638-68e109498ffc?w=800&h=500&fit=crop',
+              'UFC/MMA': 'https://images.unsplash.com/photo-1555597673-b21d5c935865?w=800&h=500&fit=crop',
+              'Esports': 'https://images.unsplash.com/photo-1542751371-adc38448a05e?w=800&h=500&fit=crop',
+              'Pickleball': 'https://images.unsplash.com/photo-1554068865-24cecd4e34b8?w=800&h=500&fit=crop',
+              'Boxing': 'https://images.unsplash.com/photo-1549719386-74dfcbf7dbed?w=800&h=500&fit=crop'
+            };
+            
+            const newSpecialEvent = {
+              id: `sp-user-${Date.now()}`,
+              title: newSpecial.title,
+              venue: restaurantInfo.name,
+              address: restaurantInfo.address,
+              sport: newSpecial.sport,
+              description: newSpecial.description,
+              date: newSpecial.date,
+              time: newSpecial.time,
+              phone: restaurantInfo.phone,
+              website: restaurantInfo.website || 'https://scoreboardbar.com',
+              image: sportImageMap[newSpecial.sport] || 'https://images.unsplash.com/photo-1508098682722-e99c43a406b2?w=800&h=500&fit=crop',
+              capacity: newSpecial.capacity,
+              registered: 0,
+              ageRestriction: newSpecial.ageRestriction
+            };
+            
+            setUserCreatedSpecials(prev => [...prev, newSpecialEvent]);
+            setShowCreateSpecialModal(false);
+            setActiveSection('specials');
+            showToastNotification(' Game day special created successfully!');
+            setNewSpecial({ title: '', sport: 'Football', description: '', date: '', time: '', capacity: '', ageRestriction: '21+' });
+          };
+
+          // Filtered Data
+          const filteredEvents = useMemo(() => gamesWithMatchedVenues.filter(e => 
+            (selectedSport === 'all' || e.sport === selectedSport) && 
+            (e.event.toLowerCase().includes(searchQuery.toLowerCase()) || e.sport.toLowerCase().includes(searchQuery.toLowerCase())) &&
+            e.venueCount > 0 // Only show games that have at least one venue
+          ), [gamesWithMatchedVenues, searchQuery, selectedSport]);
+
+          const filteredVenues = useMemo(() => {
+            let venues = venueDatabase;
+            
+            if (locationSearch) {
+              venues = venues.filter(v => 
+                v.name.toLowerCase().includes(locationSearch.toLowerCase()) ||
+                v.address.toLowerCase().includes(locationSearch.toLowerCase())
+              );
+            }
+            
+            if (selectedEvent) {
+              venues = venues.filter(v => 
+                v.availableChannels.includes(selectedEvent.broadcastOn) ||
+                v.availableStreaming.includes(selectedEvent.broadcastOn)
+              );
+            }
+            
+            if (selectedAgeRestriction !== 'all') {
+              venues = venues.filter(v => v.ageRestriction === selectedAgeRestriction);
+            }
+            
+            venues = venues.filter(v => v.distance <= maxDistance);
+            
+            if (selectedPriceRanges.size > 0) {
+              venues = venues.filter(v => selectedPriceRanges.has(v.priceRange));
+            }
+            
+            return venues;
+          }, [venueDatabase, locationSearch, selectedEvent, selectedAgeRestriction, maxDistance, selectedPriceRanges]);
+
+          const filteredSpecials = useMemo(() => {
+            const allSpecials = [...venueSpecials, ...userCreatedSpecials];
+            return allSpecials.filter(s => 
+              (selectedSport === 'all' || s.sport === selectedSport) && 
+              (selectedAgeRestriction === 'all' || s.ageRestriction === selectedAgeRestriction) &&
+              s.title.toLowerCase().includes(searchQuery.toLowerCase())
+            );
+          }, [searchQuery, selectedSport, selectedAgeRestriction, userCreatedSpecials]);
+          
+          const filteredCommunity = useMemo(() => {
+            const allCommunity = [...communityEvents, ...userCreatedCommunity];
+            return allCommunity.filter(e => 
+              (selectedSport === 'all' || e.sport.includes(selectedSport)) && 
+              (selectedCategory === 'all' || e.category === selectedCategory) &&
+              (selectedAgeRestriction === 'all' || e.ageRestriction === selectedAgeRestriction) &&
+              e.title.toLowerCase().includes(searchQuery.toLowerCase())
+            );
+          }, [searchQuery, selectedSport, selectedCategory, selectedAgeRestriction, userCreatedCommunity]);
+
+          return (
+            <div className="min-h-screen bg-gray-50 text-gray-900">
+              {/* Header */}
+              <nav className="bg-white border-b border-gray-200 shadow-sm">
+                <div className="max-w-7xl mx-auto px-4">
+                  <div className="flex items-center justify-between h-16 gap-2">
+                    <div className="flex items-center gap-2 md:gap-3">
+                      <div className="w-10 h-10 bg-blue-600 rounded-lg flex items-center justify-center">
+                        <Tv className="w-6 h-6 text-white"/>
+                      </div>
+                      <span className="text-xl md:text-2xl font-bold">HuddleUp</span>
+                    </div>
+                    
+                    <div className="flex items-center gap-2 md:gap-4">
+                      {isLoggedIn && (
+                        <>
+                          <button onClick={() => setShowFavoritesModal(true)} className="relative p-2 hover:bg-blue-50 rounded-lg transition-colors">
+                            <Heart className={`w-5 h-5 ${favoriteVenues.size > 0 ? 'fill-red-500 text-red-500' : ''}`}/>
+                            {favoriteVenues.size > 0 && (
+                              <span className="absolute -top-1 -right-1 bg-red-500 text-white text-xs rounded-full w-5 h-5 flex items-center justify-center font-bold">
+                                {favoriteVenues.size}
+                              </span>
+                            )}
+                          </button>
+                          
+                          <button onClick={() => setShowSupportModal(true)} className="p-2 hover:bg-blue-50 rounded-lg transition-colors">
+                            <MessageCircle className="w-5 h-5"/>
+                          </button>
+                        </>
+                      )}
+                      
+                      {isLoggedIn ? (
+                        <div className="relative">
+                          <button onClick={() => setShowUserMenu(!showUserMenu)} className="flex items-center gap-2 px-4 py-2 bg-blue-50 hover:bg-white rounded-lg transition-colors">
+                            <User className="w-5 h-5"/>
+                            <span className="text-sm font-semibold">{accountType === 'user' ? userInfo.name : restaurantInfo.name}</span>
+                          </button>
+                          
+                          {showUserMenu && (
+                            <div className="absolute right-0 mt-2 w-56 bg-blue-50 border border-gray-300 rounded-lg shadow-xl z-50 overflow-hidden">
+                              <button onClick={() => { setShowAccountModal(true); setShowUserMenu(false); }} className="w-full px-4 py-3 text-left hover:bg-white text-sm flex items-center gap-3">
+                                <User className="w-4 h-4"/>
+                                Account Settings
+                              </button>
+                              {accountType === 'restaurant' && (
+                                <button onClick={() => { setShowChannelManagement(true); setShowUserMenu(false); }} className="w-full px-4 py-3 text-left hover:bg-white text-sm flex items-center gap-3 border-t border-gray-300">
+                                  <Settings className="w-4 h-4"/>
+                                  Manage Channels
+                                </button>
+                              )}
+                              <button onClick={handleLogout} className="w-full px-4 py-3 text-left hover:bg-white text-sm flex items-center gap-3 border-t border-gray-300 text-red-400">
+                                <X className="w-4 h-4"/>
+                                Logout
+                              </button>
+                            </div>
+                          )}
+                        </div>
+                      ) : (
+                        <button onClick={() => setShowLoginSelection(true)} className="px-4 py-2 bg-blue-600 hover:bg-blue-700 rounded-lg text-sm font-semibold transition-colors text-white">
+                          Log In
+                        </button>
+                      )}
+                    </div>
+                  </div>
+                </div>
+              </nav>
+
+              {/* Hero Section */}
+              <div className="bg-gradient-to-br from-blue-500 via-blue-600 to-blue-700 py-12 md:py-16 px-4">
+                <div className="max-w-4xl mx-auto text-center">
+                  <h1 className="text-4xl md:text-5xl lg:text-6xl font-bold mb-4 text-white">Watch Your Team Anywhere.</h1>
+                  <p className="text-xl text-white mb-2">Never Miss a Game — Home or Away</p>
+                  <p className="text-sm text-blue-50 mb-8">Find bars showing your team instantly. No more calling around.</p>
+                  
+                  <div className="flex justify-center gap-4 mb-6 flex-wrap">
+                    <button onClick={() => setSearchMode('events')} className={`px-6 py-2 rounded-full text-sm font-semibold transition-colors ${searchMode === 'events' ? 'bg-white text-blue-700' : 'bg-blue-800 text-white hover:bg-blue-900'}`}>
+                      Search Events
+                    </button>
+                    <button onClick={() => setSearchMode('venues')} className={`px-6 py-2 rounded-full text-sm font-semibold transition-colors ${searchMode === 'venues' ? 'bg-white text-blue-700' : 'bg-blue-800 text-white hover:bg-blue-900'}`}>
+                      Search Venues
+                    </button>
+                  </div>
+
+                  <div className="max-w-2xl mx-auto bg-white rounded-lg shadow-xl p-1">
+                    {searchMode === 'events' ? (
+                      <div className={`relative rounded-lg transition-all ${searchQuery ? 'ring-2 ring-blue-500' : ''}`}>
+                        <Search className="absolute left-4 top-1/2 transform -translate-y-1/2 text-gray-600 w-5 h-5"/>
+                        <input type="text" placeholder="Search your team or sport (e.g. 'Liverpool', 'Seahawks')" value={searchQuery} onChange={e => setSearchQuery(e.target.value)} className="w-full pl-12 pr-12 py-4 text-gray-900 placeholder-gray-500 focus:outline-none rounded-lg"/>
+                        {searchQuery && (
+                          <button onClick={() => setSearchQuery('')} className="absolute right-4 top-1/2 transform -translate-y-1/2 p-1 hover:bg-gray-100 rounded-full transition-colors">
+                            <X className="w-4 h-4 text-gray-600"/>
+                          </button>
+                        )}
+                      </div>
+                    ) : (
+                      <div className={`relative rounded-lg transition-all ${locationSearch ? 'ring-2 ring-blue-500' : ''}`}>
+                        <MapPin className="absolute left-4 top-1/2 transform -translate-y-1/2 text-gray-600 w-5 h-5"/>
+                        <input type="text" placeholder="Search by venue name or address" value={locationSearch} onChange={e => setLocationSearch(e.target.value)} className="w-full pl-12 pr-12 py-4 text-gray-900 placeholder-gray-500 focus:outline-none rounded-lg"/>
+                        {locationSearch && (
+                          <button onClick={() => setLocationSearch('')} className="absolute right-4 top-1/2 transform -translate-y-1/2 p-1 hover:bg-gray-100 rounded-full transition-colors">
+                            <X className="w-4 h-4 text-gray-600"/>
+                          </button>
+                        )}
+                      </div>
+                    )}
+                  </div>
+                </div>
+              </div>
+
+              {/* Value Proposition Banner */}
+              <div className="bg-white border-b border-gray-200 py-6">
+                <div className="max-w-7xl mx-auto px-4">
+                  <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-4 md:gap-6 text-center">
+                    <div>
+                      <div className="font-bold text-lg mb-1">Watch From Anywhere</div>
+                      <div className="text-sm text-gray-600">Traveling? Out of state? Find your team instantly.</div>
+                    </div>
+                    <div>
+                      <div className="font-bold text-lg mb-1">Save Money</div>
+                      <div className="text-sm text-gray-600">Why pay for subscriptions? Watch at local bars for less.</div>
+                    </div>
+                    <div>
+                      <div className="font-bold text-lg mb-1">Meet Fellow Fans</div>
+                      <div className="text-sm text-gray-600">Experience the social energy of watching with others.</div>
+                    </div>
+                  </div>
+                </div>
+              </div>
+
+              {/* Filters */}
+              <div className="bg-white border-b border-gray-200 sticky top-0 z-10">
+                {/* Section Tabs */}
+                <div className="border-b border-gray-200">
+                  <div className="max-w-7xl mx-auto px-4">
+                    <div className="flex gap-1 overflow-x-auto">
+                      {['sports', 'specials', 'community'].map(section => (
+                        <button key={section} onClick={() => {
+                          setActiveSection(section);
+                          resetAllFilters();
+                        }} className={`px-4 md:px-6 py-4 text-xs md:text-sm font-semibold transition-colors relative whitespace-nowrap ${activeSection === section ? 'text-gray-900' : 'text-gray-600 hover:text-gray-900'}`}>
+                          {section === 'sports' ? 'Live Sports' : section === 'specials' ? 'Game Day Specials' : 'Community Watch Parties'}
+                          {activeSection === section && <div className="absolute bottom-0 left-0 right-0 h-1 bg-blue-500"/>}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                </div>
+                
+                {/* Filters */}
+                <div className="max-w-7xl mx-auto px-4 py-4">
+                  <div className="flex items-center justify-between mb-4">
+                    <h3 className="text-sm font-bold text-gray-700 flex items-center gap-2">
+                      <Filter className="w-4 h-4"/>
+                      FILTERS
+                      {getActiveFilterCount() > 0 && (
+                        <span className="px-2 py-1 bg-blue-600 text-white rounded-full text-xs font-bold">
+                          {getActiveFilterCount()} applied
+                        </span>
+                      )}
+                    </h3>
+                    <button onClick={() => setShowFilters(!showFilters)} className="text-sm text-blue-400 hover:text-blue-300 font-semibold flex items-center gap-1">
+                      {showFilters ? 'Hide' : 'Show'} Filters
+                      <ChevronDown className={`w-4 h-4 transition-transform ${showFilters ? 'rotate-180' : ''}`}/>
+                    </button>
+                  </div>
+                  
+                  {showFilters && (
+                    <div className="space-y-4 p-4 bg-blue-50 rounded-lg">
+                      <div>
+                        <div className="flex items-center justify-between mb-2">
+                          <label className="block text-sm font-semibold text-gray-700">Sport Type</label>
+                          {selectedSport !== 'all' && (
+                            <button onClick={() => setSelectedSport('all')} className="text-xs text-blue-400 hover:text-blue-300 font-semibold">
+                              Clear
+                            </button>
+                          )}
+                        </div>
+                        <select value={selectedSport} onChange={e => setSelectedSport(e.target.value)} className="w-full px-4 py-3 bg-white text-gray-900 rounded-lg border border-gray-300 focus:outline-none focus:ring-2 focus:ring-blue-500 font-medium">
+                          {sports.map(sport => (
+                            <option key={sport} value={sport}>{sport === 'all' ? 'All Sports' : sport}</option>
+                          ))}
+                        </select>
+                      </div>
+                      
+                      <div>
+                        <div className="flex items-center justify-between mb-2">
+                          <label className="block text-sm font-semibold text-gray-700">Age Restriction</label>
+                          {selectedAgeRestriction !== 'all' && (
+                            <button onClick={() => setSelectedAgeRestriction('all')} className="text-xs text-blue-400 hover:text-blue-300 font-semibold">
+                              Clear
+                            </button>
+                          )}
+                        </div>
+                        <select value={selectedAgeRestriction} onChange={e => setSelectedAgeRestriction(e.target.value)} className="w-full px-4 py-3 bg-white text-gray-900 rounded-lg border border-gray-300 focus:outline-none focus:ring-2 focus:ring-blue-500 font-medium">
+                          <option value="all">All Age Groups</option>
+                          <option value="All Ages">All Ages</option>
+                          <option value="21+">21+</option>
+                        </select>
+                      </div>
+                      
+                      {/* Category Filter for Community */}
+                      {activeSection === 'community' && (
+                        <div>
+                          <div className="flex items-center justify-between mb-2">
+                            <label className="block text-sm font-semibold text-gray-700">Category</label>
+                            {selectedCategory !== 'all' && (
+                              <button onClick={() => setSelectedCategory('all')} className="text-xs text-blue-400 hover:text-blue-300 font-semibold">
+                                Clear
+                              </button>
+                            )}
+                          </div>
+                          <select value={selectedCategory} onChange={e => setSelectedCategory(e.target.value)} className="w-full px-4 py-3 bg-white text-gray-900 rounded-lg border border-gray-300 focus:outline-none focus:ring-2 focus:ring-blue-500 font-medium">
+                            {['all', 'Sports', 'TV Shows', 'Movies'].map(cat => (
+                              <option key={cat} value={cat}>{cat === 'all' ? 'All Categories' : `${cat === 'Sports' ? '†' : cat === 'TV Shows' ? '' : ''} ${cat}`}</option>
+                            ))}
+                          </select>
+                        </div>
+                      )}
+                      
+                      {/* Distance Filter */}
+                      <div>
+                        <div className="flex items-center justify-between mb-2">
+                          <label className="text-sm font-semibold text-gray-700">Maximum Distance</label>
+                          <div className="flex items-center gap-2">
+                            <span className="text-sm font-bold text-blue-400">{maxDistance} miles</span>
+                            {maxDistance !== 10 && (
+                              <button onClick={() => setMaxDistance(10)} className="text-xs text-blue-400 hover:text-blue-300 font-semibold">
+                                Reset
+                              </button>
+                            )}
+                          </div>
+                        </div>
+                        <input 
+                          type="range" 
+                          min="1" 
+                          max="20" 
+                          value={maxDistance} 
+                          onChange={e => setMaxDistance(e.target.value)} 
+                          className="w-full h-2 bg-white rounded-lg appearance-none cursor-pointer"
+                        />
+                      </div>
+                      
+                      {/* Price Range Filter - For venues in Live Sports */}
+                      {activeSection === 'sports' && (
+                        <div>
+                          <div className="flex items-center justify-between mb-3">
+                            <label className="block text-sm font-semibold text-gray-700">Price Range</label>
+                            {selectedPriceRanges.size !== 3 && (
+                              <button onClick={() => setSelectedPriceRanges(new Set(['$', '$$', '$$$']))} className="text-xs text-blue-400 hover:text-blue-300 font-semibold">
+                                Reset
+                              </button>
+                            )}
+                          </div>
+                          <div className="grid grid-cols-3 gap-3">
+                            {['$', '$$', '$$$'].map(price => (
+                              <button
+                                key={price}
+                                onClick={() => togglePriceRange(price)}
+                                className={`px-4 py-3 rounded-lg border-2 transition-all font-bold text-lg ${
+                                  selectedPriceRanges.has(price)
+                                    ? 'border-green-500 bg-green-50 text-green-400'
+                                    : 'border-gray-300 bg-blue-50 text-gray-600 hover:border-gray-300'
+                                }`}
+                              >
+                                {price}
+                              </button>
+                            ))}
+                          </div>
+                          <p className="text-xs text-gray-600 mt-2">$ = Budget-friendly • $$ = Moderate • $$$ = Premium</p>
+                        </div>
+                      )}
+                      
+                      {getActiveFilterCount() > 0 && (
+                        <button 
+                          onClick={resetAllFilters}
+                          className="w-full px-4 py-3 bg-red-600 hover:bg-red-700 text-white rounded-lg font-semibold text-sm transition-colors flex items-center justify-center gap-2"
+                        >
+                          <X className="w-4 h-4"/>
+                          Clear All Filters ({getActiveFilterCount()})
+                        </button>
+                      )}
+                    </div>
+                  )}
+                </div>
+              </div>
+
+              {/* Content */}
+              <div className="max-w-7xl mx-auto px-4 py-8">
+                {/* LIVE SPORTS SECTION */}
+                {activeSection === 'sports' && searchMode === 'events' && (
+                  <>
+                    <div className="flex items-center justify-between mb-6">
+                      <div>
+                        <h2 className="text-2xl font-bold">Live Sports Events</h2>
+                        <p className="text-gray-600 mt-1">{filteredEvents.length} event{filteredEvents.length !== 1 ? 's' : ''} with available venues</p>
+                      </div>
+                    </div>
+                    
+                    {filteredEvents.length === 0 ? (
+                      <div className="text-center py-16">
+                        <Tv className="w-16 h-16 mx-auto mb-4 text-gray-500"/>
+                        <p className="text-xl text-gray-600">No events found with available venues</p>
+                      </div>
+                    ) : (
+                      <div className="space-y-8">
+                        {filteredEvents.map(event => (
+                          <div key={event.id} className="bg-white rounded-xl p-6 border border-gray-200 card-shadow transition-shadow">
+                            <div className="flex flex-col md:flex-row gap-6">
+                              <img src={event.image} alt={event.event} className="w-full md:w-64 h-48 object-cover rounded-lg"/>
+                              
+                              <div className="flex-1">
+                                <div className="flex items-start justify-between mb-4">
+                                  <div>
+                                    <div className="flex items-center gap-2 mb-2">
+                                      <span className="px-3 py-1 bg-blue-600 text-white rounded-full text-xs font-bold">
+                                        {event.sport}
+                                      </span>
+                                      <span className="px-3 py-1 bg-white text-gray-700 rounded-full text-xs font-semibold">
+                                        {event.league}
+                                      </span>
+                                      {event.badge && (
+                                        <span className="px-3 py-1 bg-red-600 text-white rounded-full text-xs font-bold">
+                                          {event.badge}
+                                        </span>
+                                      )}
+                                    </div>
+                                    <h3 className="text-2xl font-bold mb-2">{event.event}</h3>
+                                    <div className="flex items-center gap-4 text-gray-600 text-sm mb-3">
+                                      <span className="flex items-center gap-1">
+                                        <Calendar className="w-4 h-4"/>
+                                        {event.date}
+                                      </span>
+                                      <span className="flex items-center gap-1">
+                                        <Clock className="w-4 h-4"/>
+                                        {event.time}
+                                      </span>
+                                    </div>
+                                    <div className="flex items-center gap-2 bg-blue-50 px-4 py-2 rounded-lg inline-flex">
+                                      <Tv className="w-5 h-5 text-blue-400"/>
+                                      <span className="font-semibold text-gray-900">Watch on: {event.broadcastOn}</span>
+                                    </div>
+                                  </div>
+                                </div>
+                                
+                                <div className="border-t border-gray-200 pt-4 mt-4">
+                                  <div className="flex items-center justify-between mb-3">
+                                    <h4 className="font-bold text-lg">
+                                      {event.venueCount} Venue{event.venueCount !== 1 ? 's' : ''} Showing This Game
+                                    </h4>
+                                    <button 
+                                      onClick={() => {
+                                        setSelectedEvent(event);
+                                        setSearchMode('venues');
+                                        window.scrollTo({top: 0, behavior: 'smooth'});
+                                      }}
+                                      className="px-4 py-2 bg-blue-600 hover:bg-blue-700 rounded-lg text-sm font-semibold transition-colors"
+                                    >
+                                      View All Venues
+                                    </button>
+                                  </div>
+                                  <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3">
+                                    {event.venues.slice(0, 3).map((venue, idx) => (
+                                      <div key={idx} className="p-3 bg-blue-50 rounded-lg text-sm">
+                                        <div className="font-bold mb-1">{venue.name}</div>
+                                        <div className="text-gray-600 text-xs flex items-center gap-1">
+                                          <MapPin className="w-3 h-3"/>
+                                          {venue.distance} miles away
+                                        </div>
+                                      </div>
+                                    ))}
+                                  </div>
+                                  {event.venueCount > 3 && (
+                                    <p className="text-gray-600 text-sm mt-2">+ {event.venueCount - 3} more venues</p>
+                                  )}
+                                </div>
+                              </div>
+                            </div>
+                          </div>
+                        ))}
+                      </div>
+                    )}
+                  </>
+                )}
+                
+                {/* VENUES SEARCH MODE IN SPORTS SECTION */}
+                {activeSection === 'sports' && searchMode === 'venues' && (
+                  <>
+                    <div className="mb-6">
+                      {selectedEvent ? (
+                        <div className="flex items-center justify-between mb-4">
+                          <div>
+                            <h2 className="text-2xl font-bold mb-1">Venues Showing: {selectedEvent.event}</h2>
+                            <p className="text-gray-600">Broadcasting on {selectedEvent.broadcastOn} · {filteredVenues.length} venues found</p>
+                          </div>
+                          <button onClick={() => { setSelectedEvent(null); setSearchMode('events'); }} className="flex items-center gap-2 px-4 py-2 bg-blue-600 hover:bg-blue-700 rounded-lg transition-colors">
+                            <ChevronLeft className="w-4 h-4"/>
+                            Back to Games
+                          </button>
+                        </div>
+                      ) : (
+                        <>
+                          <h2 className="text-2xl font-bold mb-2">All Sports Venues</h2>
+                          <p className="text-gray-600">{filteredVenues.length} venues found</p>
+                        </>
+                      )}
+                    </div>
+                    
+                    {filteredVenues.length === 0 ? (
+                      <div className="text-center py-16">
+                        <MapPin className="w-16 h-16 mx-auto mb-4 text-gray-500"/>
+                        <p className="text-xl text-gray-600">No venues found</p>
+                      </div>
+                    ) : (
+                      <div className="grid gap-6 md:grid-cols-2 lg:grid-cols-3">
+                        {filteredVenues.map((venue, i) => (
+                          <div key={i} className="bg-white rounded-xl p-6 border border-gray-200 hover:border-blue-500 transition-colors relative">
+                            {isLoggedIn && (
+                              <button onClick={() => toggleFavorite(venue.name)} className="absolute top-4 right-4 p-2 hover:bg-blue-50 rounded-lg transition-colors">
+                                <Heart className={`w-5 h-5 ${favoriteVenues.has(venue.name) ? 'fill-red-500 text-red-500' : ''}`}/>
+                              </button>
+                            )}
+                            
+                            <div className="mb-4">
+                              <div className="flex items-start justify-between mb-2">
+                                <h3 className="text-xl font-bold pr-10">{venue.name}</h3>
+                                {venue.ageRestriction === "21+" && (
+                                  <span className="px-2 py-1 bg-orange-600 text-white text-xs font-bold rounded">21+</span>
+                                )}
+                              </div>
+                              <div className="space-y-2 text-sm text-gray-700">
+                                <div className="flex items-start gap-2">
+                                  <MapPin className="w-4 h-4 mt-0.5 text-blue-400"/>
+                                  <span>{venue.address}</span>
+                                </div>
+                                <div className="flex items-center gap-2">
+                                  <Phone className="w-4 h-4 text-blue-400"/>
+                                  <span>{venue.phone}</span>
+                                </div>
+                                <div className="flex items-center gap-2">
+                                  <Tv className="w-4 h-4 text-blue-400"/>
+                                  <span>{venue.capacity}</span>
+                                </div>
+                                <div className="flex items-center gap-2">
+                                  <Users className="w-4 h-4 text-blue-400"/>
+                                  <span className="font-semibold text-green-400">{venue.distance} miles</span>
+                                </div>
+                                <div className="flex items-center gap-2">
+                                  <DollarSign className="w-4 h-4 text-blue-400"/>
+                                  <span className="font-semibold text-yellow-400">{venue.priceRange}</span>
+                                </div>
+                              </div>
+                              
+                              <div className="mt-4 pt-4 border-t border-gray-200">
+                                <div className="text-xs font-semibold text-gray-600 mb-2">AVAILABLE CHANNELS</div>
+                                <div className="flex flex-wrap gap-1 mb-2">
+                                  {venue.availableChannels.slice(0, 4).map(ch => (
+                                    <span key={ch} className="px-2 py-1 bg-blue-50 text-blue-400 rounded text-xs font-semibold">
+                                      {ch}
+                                    </span>
+                                  ))}
+                                  {venue.availableChannels.length > 4 && (
+                                    <span className="px-2 py-1 bg-white text-gray-600 rounded text-xs">
+                                      +{venue.availableChannels.length - 4}
+                                    </span>
+                                  )}
+                                </div>
+                                {venue.availableStreaming.length > 0 && (
+                                  <>
+                                    <div className="text-xs font-semibold text-gray-600 mb-2 mt-3">STREAMING SERVICES</div>
+                                    <div className="flex flex-wrap gap-1">
+                                      {venue.availableStreaming.map(st => (
+                                        <span key={st} className="px-2 py-1 bg-purple-600 text-purple-300 rounded text-xs font-semibold">
+                                          {st}
+                                        </span>
+                                      ))}
+                                    </div>
+                                  </>
+                                )}
+                              </div>
+                              
+                              <a href={venue.website} target="_blank" rel="noopener noreferrer" className="mt-4 flex items-center gap-2 text-blue-400 text-sm font-semibold hover:text-blue-300 transition-colors">
+                                <ExternalLink className="w-4 h-4"/>
+                                Visit Website
+                              </a>
+                            </div>
+                          </div>
+                        ))}
+                      </div>
+                    )}
+                  </>
+                )}
+
+                {/* GAME DAY SPECIALS SECTION */}
+                {activeSection === 'specials' && (
+                  <>
+                    <div className="flex items-center justify-between mb-6">
+                      <div>
+                        <h2 className="text-2xl font-bold mb-2">Game Day Specials & Promotions</h2>
+                        <p className="text-gray-600">{filteredSpecials.length} special{filteredSpecials.length !== 1 ? 's' : ''} available</p>
+                      </div>
+                      {isLoggedIn && accountType === 'restaurant' && (
+                        <button onClick={() => setShowCreateSpecialModal(true)} className="flex items-center gap-2 px-4 py-2 bg-green-600 hover:bg-green-700 text-white rounded-lg font-semibold transition-colors">
+                          <Plus className="w-5 h-5"/>
+                          Create Special
+                        </button>
+                      )}
+                    </div>
+                    
+                    {filteredSpecials.length === 0 ? (
+                      <div className="text-center py-16">
+                        <Tv className="w-16 h-16 mx-auto mb-4 text-gray-500"/>
+                        <p className="text-xl text-gray-600">No specials found matching your filters</p>
+                      </div>
+                    ) : (
+                      <div className="grid gap-6 md:grid-cols-2 lg:grid-cols-3">
+                        {filteredSpecials.map(s => (
+                          <div key={s.id} className="bg-white rounded-xl overflow-hidden border border-gray-200 hover:border-blue-500 transition-colors">
+                            {s.venue === restaurantInfo.name && isLoggedIn && accountType === 'restaurant' && (
+                              <div className="bg-green-600 px-4 py-2 text-gray-900 text-xs font-bold flex items-center gap-2">
+                                <UserCheck className="w-4 h-4"/>
+                                YOUR SPECIAL
+                              </div>
+                            )}
+                            <div className="relative h-48">
+                              <img src={s.image} alt={s.title} className="w-full h-full object-cover"/>
+                              <div className="absolute top-3 left-3 flex gap-2">
+                                <span className="px-3 py-1 bg-blue-600 text-white text-xs font-bold rounded">{s.sport}</span>
+                                {s.ageRestriction === "21+" && (
+                                  <span className="px-2 py-1 bg-orange-600 text-white text-xs font-bold rounded">21+</span>
+                                )}
+                              </div>
+                              <div className="absolute inset-0 bg-gradient-to-t from-black/60 to-transparent"/>
+                            </div>
+                            
+                            <div className="p-6">
+                              <h3 className="text-xl font-bold mb-2">{s.title}</h3>
+                              <div className="flex items-center gap-2 text-blue-400 text-sm font-semibold mb-3">
+                                <MapPin className="w-4 h-4"/>
+                                <span>{s.venue}</span>
+                              </div>
+                              
+                              <p className="text-gray-700 text-sm mb-4 line-clamp-3">{s.description}</p>
+                              
+                              <div className="space-y-2 text-sm text-gray-600 mb-4">
+                                <div className="flex items-center gap-2">
+                                  <Calendar className="w-4 h-4"/>
+                                  <span>{s.date}</span>
+                                </div>
+                                <div className="flex items-center gap-2">
+                                  <Clock className="w-4 h-4"/>
+                                  <span>{s.time}</span>
+                                </div>
+                                <div className="flex items-center gap-2">
+                                  <Users className="w-4 h-4"/>
+                                  <span>{s.registered}/{s.capacity} registered</span>
+                                </div>
+                              </div>
+
+                              <div className="flex gap-2">
+                                <button onClick={() => handleRegister(s.id)} className={`flex-1 px-4 py-2 rounded-lg font-semibold transition-colors ${registeredEvents.has(s.id) ? 'bg-green-600 hover:bg-green-700 text-white text-gray-900' : 'bg-blue-600 hover:bg-blue-700 text-gray-900'}`}>
+                                  {registeredEvents.has(s.id) ? (
+                                    <span className="flex items-center justify-center gap-2">
+                                      <UserCheck className="w-4 h-4"/>
+                                      Registered
+                                    </span>
+                                  ) : 'Register'}
+                                </button>
+                                <a href={s.website} target="_blank" rel="noopener noreferrer" className="px-4 py-2 bg-blue-50 hover:bg-white text-gray-900 rounded-lg font-semibold transition-colors flex items-center gap-2">
+                                  <ExternalLink className="w-4 h-4"/>
+                                </a>
+                              </div>
+                            </div>
+                          </div>
+                        ))}
+                      </div>
+                    )}
+                  </>
+                )}
+
+                {/* COMMUNITY WATCH PARTIES SECTION */}
+                {activeSection === 'community' && (
+                  <>
+                    <div className="flex items-center justify-between mb-6">
+                      <div>
+                        <h2 className="text-2xl font-bold mb-2">Community Watch Parties</h2>
+                        <p className="text-gray-600">{filteredCommunity.length} watch part{filteredCommunity.length !== 1 ? 'ies' : 'y'} available</p>
+                      </div>
+                      {isLoggedIn && accountType === 'user' && (
+                        <button onClick={() => setShowCreateEventModal(true)} className="flex items-center gap-2 px-4 py-2 bg-green-600 hover:bg-green-700 text-white rounded-lg font-semibold transition-colors">
+                          <Plus className="w-5 h-5"/>
+                          Create Watch Party
+                        </button>
+                      )}
+                    </div>
+                    
+                    {filteredCommunity.length === 0 ? (
+                      <div className="text-center py-16">
+                        <Users className="w-16 h-16 mx-auto mb-4 text-gray-500"/>
+                        <p className="text-xl text-gray-600">No watch parties found matching your filters</p>
+                        {isLoggedIn && accountType === 'user' && (
+                          <button onClick={() => setShowCreateEventModal(true)} className="mt-4 px-6 py-3 bg-green-600 hover:bg-green-700 text-white text-gray-900 rounded-lg font-semibold transition-colors inline-flex items-center gap-2">
+                            <Plus className="w-5 h-5"/>
+                            Create the First One
+                          </button>
+                        )}
+                      </div>
+                    ) : (
+                      <div className="grid gap-6 md:grid-cols-2 lg:grid-cols-3">
+                        {filteredCommunity.map(e => (
+                          <div key={e.id} className="bg-white rounded-xl overflow-hidden border border-gray-200 hover:border-blue-500 transition-colors">
+                            {e.organizer === userInfo.name && isLoggedIn && (
+                              <div className="bg-green-600 px-4 py-2 text-gray-900 text-xs font-bold flex items-center gap-2">
+                                <UserCheck className="w-4 h-4"/>
+                                YOUR EVENT
+                              </div>
+                            )}
+                            <div className="relative h-48">
+                              <img src={e.image} alt={e.title} className="w-full h-full object-cover"/>
+                              <div className="absolute top-3 left-3 flex gap-2">
+                                <span className={`px-3 py-1 text-gray-900 text-xs font-bold rounded ${e.category === 'Sports' ? 'bg-blue-600' : e.category === 'TV Shows' ? 'bg-pink-600' : 'bg-indigo-600'}`}>
+                                  {e.category === 'Sports' ? '†' : e.category === 'TV Shows' ? '' : ''} {e.sport}
+                                </span>
+                                {e.ageRestriction !== 'All Ages' && (
+                                  <span className={`px-2 py-1 text-gray-900 text-xs font-bold rounded ${e.ageRestriction === '21+' ? 'bg-orange-600' : e.ageRestriction === '18+' ? 'bg-yellow-600' : 'bg-green-600'}`}>
+                                    {e.ageRestriction}
+                                  </span>
+                                )}
+                              </div>
+                              <div className="absolute inset-0 bg-gradient-to-t from-black/60 to-transparent"/>
+                            </div>
+                            
+                            <div className="p-6">
+                              <h3 className="text-xl font-bold mb-2">{e.title}</h3>
+                              <div className="flex items-center gap-2 text-purple-400 text-sm font-semibold mb-3">
+                                <UserCheck className="w-4 h-4"/>
+                                <span>Hosted by {e.organizer}</span>
+                              </div>
+                              
+                              <p className="text-gray-700 text-sm mb-4 line-clamp-3">{e.description}</p>
+                              
+                              <div className="space-y-2 text-sm text-gray-600 mb-4">
+                                <div className="flex items-center gap-2">
+                                  <MapPin className="w-4 h-4"/>
+                                  <span>{e.address}</span>
+                                </div>
+                                <div className="flex items-center gap-2">
+                                  <Calendar className="w-4 h-4"/>
+                                  <span>{e.date}</span>
+                                </div>
+                                <div className="flex items-center gap-2">
+                                  <Clock className="w-4 h-4"/>
+                                  <span>{e.time}</span>
+                                </div>
+                                <div className="flex items-center gap-2">
+                                  <Users className="w-4 h-4"/>
+                                  <span>{e.registered}/{e.capacity} attending</span>
+                                </div>
+                              </div>
+
+                              <div className="flex gap-2">
+                                <button onClick={() => handleRegister(e.id)} className={`flex-1 px-4 py-2 rounded-lg font-semibold transition-colors ${registeredEvents.has(e.id) ? 'bg-green-600 hover:bg-green-700 text-white text-gray-900' : 'bg-purple-600 hover:bg-purple-700 text-gray-900'}`}>
+                                  {registeredEvents.has(e.id) ? (
+                                    <span className="flex items-center justify-center gap-2">
+                                      <UserCheck className="w-4 h-4"/>
+                                      I'm Going
+                                    </span>
+                                  ) : 'Join Watch Party'}
+                                </button>
+                                <button className="px-4 py-2 bg-blue-50 hover:bg-white text-gray-900 rounded-lg font-semibold transition-colors" title="Contact organizer">
+                                  <Phone className="w-4 h-4"/>
+                                </button>
+                              </div>
+                            </div>
+                          </div>
+                        ))}
+                      </div>
+                    )}
+                  </>
+                )}
+              </div>
+
+              {/* Login Selection Modal */}
+              {showLoginSelection && (
+                <div className="fixed inset-0 bg-black/50 backdrop-blur-sm flex items-center justify-center z-50 p-4" onClick={() => setShowLoginSelection(false)}>
+                  <div className="bg-white rounded-xl p-8 max-w-md w-full border border-gray-300" onClick={e => e.stopPropagation()}>
+                    <div className="flex items-center justify-between mb-6">
+                      <h2 className="text-2xl font-bold">Choose Account Type</h2>
+                      <button onClick={() => setShowLoginSelection(false)} className="p-2 hover:bg-blue-50 rounded-lg transition-colors">
+                        <X className="w-5 h-5"/>
+                      </button>
+                    </div>
+                    
+                    <div className="space-y-4">
+                      <button onClick={() => handleLogin('user')} className="w-full p-6 bg-blue-600 hover:bg-blue-700 rounded-lg text-left transition-colors text-white">
+                        <div className="flex items-center gap-4">
+                          <User className="w-8 h-8"/>
+                          <div>
+                            <h3 className="font-bold text-lg">User Account</h3>
+                            <p className="text-sm text-blue-50">Find and favorite venues</p>
+                          </div>
+                        </div>
+                      </button>
+                      
+                      <button onClick={() => handleLogin('restaurant')} className="w-full p-6 bg-purple-600 hover:bg-purple-700 rounded-lg text-left transition-colors text-white">
+                        <div className="flex items-center gap-4">
+                          <Tv className="w-8 h-8"/>
+                          <div>
+                            <h3 className="font-bold text-lg">Restaurant Account</h3>
+                            <p className="text-sm text-purple-100">Manage channels and get discovered</p>
+                          </div>
+                        </div>
+                      </button>
+                    </div>
+                  </div>
+                </div>
+              )}
+
+              {/* Channel Management Modal (Restaurant Only) */}
+              {showChannelManagement && accountType === 'restaurant' && (
+                <div className="fixed inset-0 bg-black/50 backdrop-blur-sm flex items-center justify-center z-50 p-4" onClick={() => setShowChannelManagement(false)}>
+                  <div className="bg-white rounded-xl max-w-3xl w-full max-h-[90vh] overflow-y-auto border border-gray-300" onClick={e => e.stopPropagation()}>
+                    <div className="flex items-center justify-between p-6 border-b border-gray-200 sticky top-0 bg-white">
+                      <div>
+                        <h2 className="text-2xl font-bold">Manage Your Channels & Streaming</h2>
+                        <p className="text-gray-600 text-sm mt-1">Select what you can show - we'll match you with games automatically</p>
+                      </div>
+                      <button onClick={() => setShowChannelManagement(false)} className="p-2 hover:bg-blue-50 rounded-lg transition-colors">
+                        <X className="w-5 h-5"/>
+                      </button>
+                    </div>
+                    
+                    <div className="p-6 space-y-6">
+                      <div>
+                        <h3 className="text-lg font-bold mb-4 flex items-center gap-2">
+                          <Tv className="w-5 h-5 text-blue-400"/>
+                          Cable/Satellite Channels
+                        </h3>
+                        <div className="grid grid-cols-2 md:grid-cols-3 gap-3">
+                          {allChannels.map(channel => (
+                            <button
+                              key={channel}
+                              onClick={() => toggleChannel(channel)}
+                              className={`p-4 rounded-lg border-2 transition-all ${
+                                restaurantInfo.availableChannels.includes(channel)
+                                  ? 'border-blue-500 bg-blue-700/30'
+                                  : 'border-gray-300 bg-blue-50 hover:border-gray-300'
+                              }`}
+                            >
+                              <div className="flex items-center justify-between">
+                                <span className="font-semibold">{channel}</span>
+                                {restaurantInfo.availableChannels.includes(channel) && (
+                                  <Check className="w-5 h-5 text-blue-400"/>
+                                )}
+                              </div>
+                            </button>
+                          ))}
+                        </div>
+                      </div>
+                      
+                      <div>
+                        <h3 className="text-lg font-bold mb-4 flex items-center gap-2">
+                          <Tv className="w-5 h-5 text-purple-400"/>
+                          Streaming Services
+                        </h3>
+                        <div className="grid grid-cols-2 md:grid-cols-3 gap-3">
+                          {allStreaming.map(service => (
+                            <button
+                              key={service}
+                              onClick={() => toggleStreaming(service)}
+                              className={`p-4 rounded-lg border-2 transition-all ${
+                                restaurantInfo.availableStreaming.includes(service)
+                                  ? 'border-purple-500 bg-purple-600/30'
+                                  : 'border-gray-300 bg-blue-50 hover:border-gray-300'
+                              }`}
+                            >
+                              <div className="flex items-center justify-between">
+                                <span className="font-semibold text-sm">{service}</span>
+                                {restaurantInfo.availableStreaming.includes(service) && (
+                                  <Check className="w-5 h-5 text-purple-400"/>
+                                )}
+                              </div>
+                            </button>
+                          ))}
+                        </div>
+                      </div>
+                      
+                      <div className="bg-green-50 border border-green-500 rounded-lg p-4">
+                        <div className="flex items-start gap-3">
+                          <Check className="w-5 h-5 text-green-400 mt-0.5"/>
+                          <div>
+                            <h4 className="font-bold text-green-400 mb-1">Auto-Discovery Enabled</h4>
+                            <p className="text-sm text-gray-700">
+                              You've selected {restaurantInfo.availableChannels.length} channels and {restaurantInfo.availableStreaming.length} streaming services. 
+                            </p>
+                            <p className="text-sm text-green-300 font-semibold mt-2">
+                               Your venue will appear for {allGames.filter(game => 
+                                restaurantInfo.availableChannels.includes(game.broadcastOn) || 
+                                restaurantInfo.availableStreaming.includes(game.broadcastOn)
+                              ).length} out of {allGames.length} games!
+                            </p>
+                          </div>
+                        </div>
+                      </div>
+                      
+                      <button 
+                        onClick={() => {
+                          const gamesCount = allGames.filter(game => 
+                            restaurantInfo.availableChannels.includes(game.broadcastOn) || 
+                            restaurantInfo.availableStreaming.includes(game.broadcastOn)
+                          ).length;
+                          setChannelUpdateKey(prev => prev + 1);
+                          setSelectedEvent(null); // Clear any selected event
+                          setSearchMode('events'); // Reset to events view
+                          setShowChannelManagement(false);
+                          showToastNotification(`€¦ Channels updated! Your venue will appear for ${gamesCount} out of ${allGames.length} games.`);
+                        }}
+                        className="w-full px-4 py-3 bg-blue-600 hover:bg-blue-700 rounded-lg font-semibold transition-colors"
+                      >
+                        Save Changes
+                      </button>
+                    </div>
+                  </div>
+                </div>
+              )}
+
+              {/* Favorites Modal */}
+              {showFavoritesModal && (
+                <div className="fixed inset-0 bg-black/50 backdrop-blur-sm flex items-center justify-center z-50 p-4" onClick={() => setShowFavoritesModal(false)}>
+                  <div className="bg-white rounded-xl p-8 max-w-2xl w-full max-h-[80vh] overflow-y-auto border border-gray-300" onClick={e => e.stopPropagation()}>
+                    <div className="flex items-center justify-between mb-6">
+                      <h2 className="text-2xl font-bold flex items-center gap-2">
+                        <Heart className="w-6 h-6 text-red-500 fill-red-500"/>
+                        Favorite Venues
+                      </h2>
+                      <button onClick={() => setShowFavoritesModal(false)} className="p-2 hover:bg-blue-50 rounded-lg transition-colors">
+                        <X className="w-6 h-6"/>
+                      </button>
+                    </div>
+                    
+                    {favoriteVenues.size === 0 ? (
+                      <div className="text-center py-12">
+                        <Heart className="w-16 h-16 mx-auto mb-4 text-gray-500"/>
+                        <p className="text-gray-600">No favorite venues yet</p>
+                      </div>
+                    ) : (
+                      <div className="space-y-4">
+                        {Array.from(favoriteVenues).map(venueName => (
+                          <div key={venueName} className="p-4 bg-blue-50 rounded-lg flex items-center justify-between">
+                            <span className="font-semibold">{venueName}</span>
+                            <button onClick={() => toggleFavorite(venueName)} className="text-red-500 hover:text-red-400 text-sm">
+                              Remove
+                            </button>
+                          </div>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+                </div>
+              )}
+
+              {/* Support Modal */}
+              {showSupportModal && (
+                <div className="fixed inset-0 bg-black/50 backdrop-blur-sm flex items-center justify-center z-50 p-4" onClick={() => setShowSupportModal(false)}>
+                  <div className="bg-white rounded-xl p-8 max-w-md w-full border border-gray-300" onClick={e => e.stopPropagation()}>
+                    <div className="flex items-center justify-between mb-6">
+                      <h2 className="text-2xl font-bold flex items-center gap-2">
+                        <MessageCircle className="w-6 h-6 text-blue-400"/>
+                        Contact Support
+                      </h2>
+                      <button onClick={() => setShowSupportModal(false)} className="p-2 hover:bg-blue-50 rounded-lg transition-colors">
+                        <X className="w-5 h-5"/>
+                      </button>
+                    </div>
+                    
+                    <div className="space-y-4">
+                      <div>
+                        <label className="block text-sm font-semibold text-gray-600 mb-2">Subject</label>
+                        <input type="text" placeholder="How can we help?" className="w-full px-4 py-3 bg-blue-50 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"/>
+                      </div>
+                      <div>
+                        <label className="block text-sm font-semibold text-gray-600 mb-2">Message</label>
+                        <textarea rows="5" placeholder="Describe your issue..." className="w-full px-4 py-3 bg-blue-50 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"/>
+                      </div>
+                      <button onClick={() => {alert('Message sent!'); setShowSupportModal(false);}} className="w-full px-4 py-3 bg-blue-600 hover:bg-blue-700 rounded-lg font-semibold transition-colors flex items-center justify-center gap-2">
+                        <Send className="w-4 h-4"/>
+                        Send Message
+                      </button>
+                    </div>
+                  </div>
+                </div>
+              )}
+
+              {/* Create Special Modal (Restaurant) */}
+              {showCreateSpecialModal && (
+                <div className="fixed inset-0 bg-black/50 backdrop-blur-sm flex items-center justify-center z-50 p-4" onClick={() => setShowCreateSpecialModal(false)}>
+                  <div className="bg-white rounded-xl p-8 max-w-2xl w-full max-h-[90vh] overflow-y-auto border border-gray-300" onClick={e => e.stopPropagation()}>
+                    <div className="flex items-center justify-between mb-6">
+                      <h2 className="text-2xl font-bold">Create Game Day Special</h2>
+                      <button onClick={() => setShowCreateSpecialModal(false)} className="p-2 hover:bg-blue-50 rounded-lg transition-colors">
+                        <X className="w-5 h-5"/>
+                      </button>
+                    </div>
+                    
+                    <div className="space-y-4">
+                      <div>
+                        <label className="block text-sm font-semibold text-gray-600 mb-2">Special Title</label>
+                        <input type="text" value={newSpecial.title} onChange={e => handleNewSpecialChange('title', e.target.value)} placeholder="e.g., Monday Night Football Wings Special" className="w-full px-4 py-3 bg-blue-50 text-gray-900 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"/>
+                      </div>
+                      
+                      <div>
+                        <label className="block text-sm font-semibold text-gray-600 mb-2">Sport</label>
+                        <select value={newSpecial.sport} onChange={e => handleNewSpecialChange('sport', e.target.value)} className="w-full px-4 py-3 bg-blue-50 text-gray-900 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500">
+                          <option value="Football">Football</option>
+                          <option value="Basketball">Basketball</option>
+                          <option value="Soccer">Soccer</option>
+                          <option value="Hockey">Hockey</option>
+                          <option value="Baseball">Baseball</option>
+                          <option value="WNBA">WNBA</option>
+                          <option value="UFC/MMA">UFC/MMA</option>
+                          <option value="Esports">Esports</option>
+                          <option value="Pickleball">Pickleball</option>
+                          <option value="Boxing">Boxing</option>
+                        </select>
+                      </div>
+                      
+                      <div>
+                        <label className="block text-sm font-semibold text-gray-600 mb-2">Description</label>
+                        <textarea rows="4" value={newSpecial.description} onChange={e => handleNewSpecialChange('description', e.target.value)} placeholder="Describe your special offer..." className="w-full px-4 py-3 bg-blue-50 text-gray-900 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"/>
+                      </div>
+                      
+                      <div className="grid grid-cols-2 gap-4">
+                        <div>
+                          <label className="block text-sm font-semibold text-gray-600 mb-2">Date</label>
+                          <input type="text" value={newSpecial.date} onChange={e => handleNewSpecialChange('date', e.target.value)} placeholder="e.g., Every Monday" className="w-full px-4 py-3 bg-blue-50 text-gray-900 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"/>
+                        </div>
+                        <div>
+                          <label className="block text-sm font-semibold text-gray-600 mb-2">Time</label>
+                          <input type="text" value={newSpecial.time} onChange={e => handleNewSpecialChange('time', e.target.value)} placeholder="e.g., 5:00 PM - 11:00 PM" className="w-full px-4 py-3 bg-blue-50 text-gray-900 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"/>
+                        </div>
+                      </div>
+                      
+                      <div className="grid grid-cols-2 gap-4">
+                        <div>
+                          <label className="block text-sm font-semibold text-gray-600 mb-2">Capacity</label>
+                          <input type="text" value={newSpecial.capacity} onChange={e => handleNewSpecialChange('capacity', e.target.value)} placeholder="e.g., 100 spots" className="w-full px-4 py-3 bg-blue-50 text-gray-900 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"/>
+                        </div>
+                        <div>
+                          <label className="block text-sm font-semibold text-gray-600 mb-2">Age Restriction</label>
+                          <select value={newSpecial.ageRestriction} onChange={e => handleNewSpecialChange('ageRestriction', e.target.value)} className="w-full px-4 py-3 bg-blue-50 text-gray-900 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500">
+                            <option value="All Ages">All Ages</option>
+                            <option value="21+">21+</option>
+                          </select>
+                        </div>
+                      </div>
+                      
+                      <div className="bg-blue-700/30 border border-blue-500 rounded-lg p-4">
+                        <p className="text-sm text-gray-700">
+                          <strong className="text-blue-400">Venue:</strong> {restaurantInfo.name}<br/>
+                          <strong className="text-blue-400">Address:</strong> {restaurantInfo.address}
+                        </p>
+                      </div>
+                      
+                      <button onClick={handleCreateSpecial} className="w-full px-6 py-3 bg-green-600 hover:bg-green-700 text-white rounded-lg font-semibold transition-colors flex items-center justify-center gap-2">
+                        <Plus className="w-5 h-5"/>
+                        Create Special
+                      </button>
+                    </div>
+                  </div>
+                </div>
+              )}
+
+              {/* Create Event Modal */}
+              {showCreateEventModal && (
+                <div className="fixed inset-0 bg-black/50 backdrop-blur-sm flex items-center justify-center z-50 p-4" onClick={() => setShowCreateEventModal(false)}>
+                  <div className="bg-white rounded-xl p-8 max-w-2xl w-full max-h-[90vh] overflow-y-auto border border-gray-300" onClick={e => e.stopPropagation()}>
+                    <div className="flex items-center justify-between mb-6">
+                      <h2 className="text-2xl font-bold">Create Watch Party</h2>
+                      <button onClick={() => setShowCreateEventModal(false)} className="p-2 hover:bg-blue-50 rounded-lg transition-colors">
+                        <X className="w-5 h-5"/>
+                      </button>
+                    </div>
+                    
+                    <div className="space-y-4">
+                      <div>
+                        <label className="block text-sm font-semibold text-gray-600 mb-2">Event Title</label>
+                        <input type="text" value={newEvent.title} onChange={e => handleNewEventChange('title', e.target.value)} placeholder="e.g., Super Bowl Watch Party" className="w-full px-4 py-3 bg-blue-50 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"/>
+                      </div>
+                      
+                      <div className="grid grid-cols-2 gap-4">
+                        <div>
+                          <label className="block text-sm font-semibold text-gray-600 mb-2">Category</label>
+                          <select value={newEvent.category} onChange={e => handleNewEventChange('category', e.target.value)} className="w-full px-4 py-3 bg-blue-50 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500">
+                            <option value="Sports">† Sports</option>
+                            <option value="TV Shows"> TV Shows</option>
+                            <option value="Movies"> Movies</option>
+                          </select>
+                        </div>
+                        <div>
+                          <label className="block text-sm font-semibold text-gray-600 mb-2">Sport/Show</label>
+                          <input type="text" value={newEvent.sport} onChange={e => handleNewEventChange('sport', e.target.value)} placeholder="Football, Succession, etc." className="w-full px-4 py-3 bg-blue-50 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"/>
+                        </div>
+                      </div>
+                      
+                      <div>
+                        <label className="block text-sm font-semibold text-gray-600 mb-2">Description</label>
+                        <textarea rows="4" value={newEvent.description} onChange={e => handleNewEventChange('description', e.target.value)} placeholder="Tell people about your party..." className="w-full px-4 py-3 bg-blue-50 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"/>
+                      </div>
+                      
+                      <div>
+                        <label className="block text-sm font-semibold text-gray-600 mb-2">Location</label>
+                        <input type="text" value={newEvent.address} onChange={e => handleNewEventChange('address', e.target.value)} placeholder="Address" className="w-full px-4 py-3 bg-blue-50 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"/>
+                      </div>
+                      
+                      <div className="grid grid-cols-2 gap-4">
+                        <div>
+                          <label className="block text-sm font-semibold text-gray-600 mb-2">Date</label>
+                          <input type="date" value={newEvent.date} onChange={e => handleNewEventChange('date', e.target.value)} className="w-full px-4 py-3 bg-blue-50 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"/>
+                        </div>
+                        <div>
+                          <label className="block text-sm font-semibold text-gray-600 mb-2">Time</label>
+                          <input type="time" value={newEvent.time} onChange={e => handleNewEventChange('time', e.target.value)} className="w-full px-4 py-3 bg-blue-50 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"/>
+                        </div>
+                      </div>
+                      
+                      <div className="grid grid-cols-2 gap-4">
+                        <div>
+                          <label className="block text-sm font-semibold text-gray-600 mb-2">Capacity</label>
+                          <input type="text" value={newEvent.capacity} onChange={e => handleNewEventChange('capacity', e.target.value)} placeholder="e.g., 20 spots" className="w-full px-4 py-3 bg-blue-50 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"/>
+                        </div>
+                        <div>
+                          <label className="block text-sm font-semibold text-gray-600 mb-2">Age Restriction</label>
+                          <select value={newEvent.ageRestriction} onChange={e => handleNewEventChange('ageRestriction', e.target.value)} className="w-full px-4 py-3 bg-blue-50 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500">
+                            <option value="All Ages">All Ages</option>
+                            <option value="13+">13+</option>
+                            <option value="18+">18+</option>
+                            <option value="21+">21+</option>
+                          </select>
+                        </div>
+                      </div>
+                      
+                      <button onClick={handleCreateEvent} className="w-full px-6 py-3 bg-green-600 hover:bg-green-700 text-white rounded-lg font-semibold transition-colors flex items-center justify-center gap-2">
+                        <Plus className="w-5 h-5"/>
+                        Create Watch Party
+                      </button>
+                    </div>
+                  </div>
+                </div>
+              )}
+
+              {/* Toast Notification */}
+              {showToast && (
+                <div className="fixed bottom-4 md:bottom-8 right-4 left-4 md:left-auto md:right-8 z-50 animate-slide-up">
+                  <div className="bg-green-600 text-white px-6 py-4 rounded-lg shadow-xl flex items-center gap-3 justify-center md:justify-start">
+                    <Check className="w-5 h-5"/>
+                    <span className="font-semibold">{toastMessage}</span>
+                  </div>
+                </div>
+              )}
+            </div>
+          );
+        };
+
+        const root = ReactDOM.createRoot(document.getElementById('root'));
+        root.render(<SportsVenueFinder />);
+    </script>
+</body>
+</html>
